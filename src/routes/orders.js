@@ -9,6 +9,7 @@ const { getPool } = require("../lib/db");
 const {
   authRequired,
   isAdmin,
+  isSuperAdmin,
   isVendor,
   isSupplier,
   isRestaurant,
@@ -2394,7 +2395,10 @@ async function buildCleanItemsWithPromo({ conn, items }) {
 }
 
 /* =========================
- * Encaissement / update payment (ADMIN ONLY)
+ * Encaissement / update payment (SUPER_ADMIN ONLY — demande client,
+ * 2026-12-04 : la gestion des paiements d'une commande existante est
+ * réservée au super admin, même un ADMIN classique ne peut plus la
+ * modifier depuis ce point).
  * PUT /api/orders/:id/payment
  * =======================*/
 router.put("/:id/payment", authRequired, async (req, res) => {
@@ -2404,8 +2408,8 @@ router.put("/:id/payment", authRequired, async (req, res) => {
     return res.status(400).json({ error: "invalid id" });
   }
 
-  if (!isAdmin(req.user)) {
-    return res.status(403).json({ error: "Forbidden" });
+  if (!isSuperAdmin(req.user)) {
+    return res.status(403).json({ error: "Forbidden: requires SUPER_ADMIN" });
   }
 
   const pool = getPool();
