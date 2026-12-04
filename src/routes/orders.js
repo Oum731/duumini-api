@@ -1147,7 +1147,7 @@ async function getAdminUserIds() {
     `
       SELECT id
       FROM users
-      WHERE role = 'ADMIN'
+      WHERE role IN ('ADMIN', 'SUPER_ADMIN')
         AND (is_active = 1 OR is_active IS NULL)
     `,
   );

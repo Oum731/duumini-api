@@ -161,7 +161,8 @@ async function attachUserOrThrow(req) {
   const impersonate_user_id = toPosInt(payload?.impersonate_user_id) || null;
 
   const is_impersonating =
-    role === "ADMIN" && (!!impersonate_shop_id || !!impersonate_user_id);
+    (role === "ADMIN" || role === "SUPER_ADMIN") &&
+    (!!impersonate_shop_id || !!impersonate_user_id);
 
   // ✅ resolve "effective_user_id" + effective_role + effective_shop_id
   let effective_user_id = u.id;
@@ -287,6 +288,12 @@ function requireRole(...roles) {
       // requireRole garde le rôle réel (ADMIN reste ADMIN même en impersonation)
       const role = String(req.user?.role || "").toUpperCase();
 
+      // ✅ SUPER_ADMIN (demande client, 2026-12-04) : passe toujours, quelle
+      // que soit la liste de rôles attendue — "tous les accès" veut dire
+      // ne jamais être bloqué par un requireRole(...) existant ou futur,
+      // plutôt que de devoir lister SUPER_ADMIN partout dans le code.
+      if (role === "SUPER_ADMIN") return next();
+
       if (allowed.length && !allowed.includes(role)) {
         return res
           .status(403)
@@ -307,7 +314,14 @@ function getActingRole(u) {
   return String(u?.effective_role || u?.role || "").toUpperCase();
 }
 
-const isAdmin = (u) => String(u?.role || "").toUpperCase() === "ADMIN";
+// ✅ SUPER_ADMIN compte comme ADMIN partout où isAdmin() est utilisé —
+// voir aussi requireRole ci-dessus (même principe, bypass direct).
+const isAdmin = (u) => {
+  const r = String(u?.role || "").toUpperCase();
+  return r === "ADMIN" || r === "SUPER_ADMIN";
+};
+
+const isSuperAdmin = (u) => String(u?.role || "").toUpperCase() === "SUPER_ADMIN";
 
 const isVendor = (u) => {
   const r = getActingRole(u);
@@ -336,7 +350,7 @@ function requireCapability(checkFn, label) {
     if (req.method === "OPTIONS") return next();
     try {
       if (!req.user) await attachUserOrThrow(req);
-      if (!checkFn(req.user)) {
+      if (!checkFn(req.user) && !isSuperAdmin(req.user)) {
         return res
           .status(403)
           .json({ error: `Forbidden: requires ${label} capability` });
@@ -357,6 +371,7 @@ module.exports = {
   getProfileFlags,
   resolveCompanyScope,
   isAdmin,
+  isSuperAdmin,
   isVendor,
   isSupplier,
   isRestaurant,
